@@ -1,0 +1,6 @@
+train: n=79916, positives=21068, rate=0.263627
+validation: n=20084, positives=5421, rate=0.269916
+clean: width=29, PR-AUC=0.53033123, ROC-AUC=0.76090590
+support: width=30, PR-AUC=1.00000000, ROC-AUC=1.00000000
+charge: width=30, PR-AUC=0.99686639, ROC-AUC=0.99876254
+both: width=31, PR-AUC=1.00000000, ROC-AUC=1.00000000

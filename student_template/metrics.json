@@ -27,6 +27,6 @@
     "cv_num_folds": 3,
     "final_maxDepth": 3,
     "final_maxIter": 40,
-    "runtime_seconds": 176.6
+    "runtime_seconds": 210.6
   }
 }

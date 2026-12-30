@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""python student_template/train.py --train data/train.parquet --out model/churn"""
+"""python train.py --train data/train.parquet --out model/"""
 from __future__ import annotations
 
 import argparse
 import csv
 import json
+import os
+import shutil
 import time
-from pathlib import Path
 from datetime import datetime
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 from urllib.request import urlopen
 
@@ -142,21 +145,76 @@ def last_shuffle_write(spark, stage_log=None):
     return last["shuffleWriteBytes"]
 
 
+MODEL_FILES = ("metadata", "stages", "_metrics.json", "_run_id")
+
+
+def check_destination(destination: Path):
+    """Перезаписывать только файлы известной модели, сохраняя соседние каталоги."""
+    if (destination / ".previous").exists():
+        raise FileExistsError("Проверьте резервную копию в --out/.previous")
+    if any((destination / name).is_symlink() for name in MODEL_FILES):
+        raise ValueError("Компоненты модели не должны быть символическими ссылками")
+    if any((destination / name).exists() for name in MODEL_FILES):
+        parts = list((destination / "metadata").glob("part-*"))
+        if (len(parts) != 1 or not (destination / "stages").is_dir()
+                or json.loads(parts[0].read_text(encoding="utf-8")).get("class")
+                != "org.apache.spark.ml.PipelineModel"):
+            raise ValueError("В --out уже есть файлы, не принадлежащие PipelineModel")
+
+
+def publish(staged: Path, destination: Path, metrics_path: Path, metrics: dict):
+    """Не переименовываем сам --out, так как он может быть точкой монтирования."""
+    payload = json.dumps(metrics, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+    (staged / "_metrics.json").write_text(payload, encoding="utf-8")
+    check_destination(destination)
+    backup = destination / ".previous"
+    with TemporaryDirectory(dir=metrics_path.parent) as tmp:
+        pending = Path(tmp) / "metrics.json"
+        pending.write_text(payload, encoding="utf-8")
+        backup.mkdir()
+        moved = []
+        try:
+            for name in MODEL_FILES:
+                target = destination / name
+                if target.exists():
+                    target.rename(backup / name)
+                (staged / name).rename(target)
+                moved.append(name)
+            pending.replace(metrics_path)
+        except BaseException:
+            for name in reversed(moved):
+                (destination / name).rename(staged / name)
+            for old in backup.iterdir():
+                old.rename(destination / old.name)
+            backup.rmdir()
+            raise
+        shutil.rmtree(backup)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--train", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
-    parser.add_argument("--stage-log", type=Path, help="новый CSV с завершёнными стадиями Spark UI")
+    parser.add_argument("--stage-log", type=Path, default=os.getenv("SPARK_STAGE_LOG"), help="новый CSV с завершёнными стадиями Spark UI")
     args = parser.parse_args()
     if args.stage_log and (args.stage_log.exists() or not args.stage_log.parent.is_dir()):
         parser.error("--stage-log должен указывать на новый файл в существующей папке")
     train_path = args.train.resolve()
-    data_dir = train_path.parent
     out_dir = args.out.resolve()
-    metrics_path = Path(__file__).with_name("metrics.json")
-    if out_dir.exists() and any(out_dir.iterdir()) and not (out_dir / "metadata").is_dir():
-        parser.error("--out должен указывать на каталог модели или пустую папку")
+    metrics_path = Path(__file__).resolve().with_name("metrics.json")
+    if train_path.is_relative_to(out_dir) or metrics_path.is_relative_to(out_dir):
+        parser.error("--out не должен содержать train или metrics.json")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    check_destination(out_dir)
+    with TemporaryDirectory(dir=out_dir) as tmp:
+        staged = Path(tmp) / "model"
+        metrics = train(train_path, staged, args.stage_log)
+        publish(staged, out_dir, metrics_path, metrics)
+        print("[train]", metrics["pipeline"], flush=True)
 
+
+def train(train_path: Path, staged: Path, stage_log: Path | None):
+    data_dir = train_path.parent
     start = time.perf_counter()
     spark = (SparkSession.builder.appName("churn-train")
              .config("spark.sql.shuffle.partitions", "8").getOrCreate())
@@ -185,14 +243,17 @@ def main():
             print(f"[cv] {values} PR-AUC={mean:.8f} std={std:.8f}", flush=True)
 
         best = cv_model.bestModel
-        best.write().overwrite().save(str(out_dir))
         print("[5/5] Оценка и сохранение метрик", flush=True)
         holdout = eval_on(spark, best, data_dir, "holdout")
         shifted = eval_on(spark, best, data_dir, "holdout_shifted")
+        best.write().save(str(staged))
+        run_id = spark.sparkContext.applicationId
+        (staged / "_run_id").write_text(run_id + "\n", encoding="utf-8")
+        print(f"[run] {run_id}", flush=True)
         tree = best.stages[-1]
         pipeline = {
             "n_partitions_used": int(spark.conf.get("spark.sql.shuffle.partitions")),
-            "shuffle_write_bytes": last_shuffle_write(spark, args.stage_log),
+            "shuffle_write_bytes": last_shuffle_write(spark, stage_log),
             "cv_pr_auc_mean": float(max(cv_model.avgMetrics)),
             "cv_num_folds": cv.getNumFolds(),
             "final_maxDepth": tree.getMaxDepth(),
@@ -201,10 +262,7 @@ def main():
     finally:
         spark.stop()
     pipeline["runtime_seconds"] = round(time.perf_counter() - start, 1)
-    metrics = dict(data=data, holdout=holdout, shifted=shifted, pipeline=pipeline)
-    metrics_path.write_text(json.dumps(metrics, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
-                            encoding="utf-8")
-    print("[train]", pipeline, flush=True)
+    return dict(data=data, holdout=holdout, shifted=shifted, pipeline=pipeline)
 
 
 if __name__ == "__main__":

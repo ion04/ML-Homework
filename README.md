@@ -5,7 +5,7 @@
 ## Структура
 
 - [student_template](student_template/) — подготовка признаков, обучение и прогнозирование.
-- [Отчёт](student_template/report.md) и [метрики](student_template/metrics.json) — результаты экспериментов и [замеры Spark](student_template/evidence/).
+- [Отчёт](student_template/report.md) и [метрики](student_template/metrics.json) — результаты экспериментов и [замеры Spark](evidence/).
 - [Тетрадки](notebooks/) — [анализ утечек](notebooks/01_eda_leakage.ipynb), [проверка признаков](notebooks/02_feature_engineering.ipynb) и [сравнение кодировщиков](notebooks/03_encoding_comparison.ipynb).
 - [docker](docker/) — окружение и проверки.
 
@@ -31,17 +31,23 @@ docker compose exec spark jupyter server list
 
 ## Обучение и прогнозирование
 
-Обучение обновляет `model/churn` и `student_template/metrics.json`. Каждый запуск прогнозирования заменяет содержимое соответствующего выходного каталога.
+После оценки обеих выборок скрипт сохраняет модель в `model` и обновляет `student_template/metrics.json`. Копия метрик находится в `model/_metrics.json`, идентификатор запуска Spark — в `model/_run_id`. При ошибке замены JSON скрипт восстанавливает прежнюю модель. Не запускайте два обучения одновременно с одними путями вывода.
+
+Проверка прогнозов сверяет обе копии метрик, а затем сравнивает каждую строку Parquet с результатом модели. [Журнал запуска и проверки](evidence/run.txt) содержит число строк, число положительных прогнозов и диапазон вероятностей.
+
+[Сценарий проверки](docker/template_cli.sh) выполняет команды преподавателя с путями `train.py`, `predict.py`, `data/` и `model/` во временном каталоге контейнера. Через символические ссылки прогнозы попадают в `predictions/holdout.parquet` и `predictions/holdout_shifted.parquet`. Повторный запуск заменяет модель и эти прогнозы.
 
 ```bash
-docker compose exec -T spark spark-submit --master 'local[4]' --driver-memory 4g \
-  student_template/train.py --train data/train.parquet --out model/churn
+docker compose exec -T spark bash < docker/template_cli.sh
+```
 
-for name in holdout holdout_shifted; do
-  docker compose exec -T spark spark-submit --master 'local[4]' --driver-memory 4g \
-    student_template/predict.py --model model/churn \
-    --input "data/${name}.parquet" --out "predictions/${name}.parquet"
-done
+## Дополнительные эксперименты
+
+[Сравнение моделей с утечками и без них](evidence/leakage.txt) использует только внутреннее разбиение train. Скрипт не сохраняет экспериментальные модели. Второй скрипт измеряет время агрегации в EDA.
+
+```bash
+docker compose exec -T spark python -B - < evidence/leakage.py
+docker compose exec -T spark python -B - < evidence/benchmark_eda.py
 ```
 
 ## Проверки и остановка

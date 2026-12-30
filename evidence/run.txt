@@ -1,0 +1,37 @@
+[1/5] Загрузка и apply_fe http://7fd6efccc4aa:4041
+[2/5] EDA
+{'n_train': 100000, 'n_holdout': 20000, 'n_missing_total_charges': 4959, 'n_tenure_label_empty': 0, 'churn_rate': 0.2649, 'top_contract_category': 'Month-to-month', 'top_contract_share': 0.5516, 'leaky_columns_dropped': ['SupportInteractions', 'AvgMonthlyCharge']}
+[3/5] Подготовка фолдов
+[4/5] CrossValidator.fit
+[cv] fit_seconds=186.46
+[cv] {'maxDepth': 3, 'maxIter': 20} PR-AUC=0.52229921 std=0.00135814
+[cv] {'maxDepth': 3, 'maxIter': 40} PR-AUC=0.52384350 std=0.00136961
+[cv] {'maxDepth': 4, 'maxIter': 20} PR-AUC=0.52101494 std=0.00328072
+[cv] {'maxDepth': 4, 'maxIter': 40} PR-AUC=0.52192916 std=0.00274147
+[cv] {'maxDepth': 5, 'maxIter': 20} PR-AUC=0.52031259 std=0.00159009
+[cv] {'maxDepth': 5, 'maxIter': 40} PR-AUC=0.52002942 std=0.00125946
+[5/5] Оценка и сохранение метрик
+[eval] holdout: нет меток, метрики недоступны
+[eval] holdout_shifted: нет меток, метрики недоступны
+[run] local-1798634575850
+[ui] app=local-1798634575850 completed=4875 stage=7565 completionTime=2026-12-30T12:46:22.191GMT shuffleWriteBytes=0
+[train] {'n_partitions_used': 8, 'shuffle_write_bytes': 0, 'cv_pr_auc_mean': 0.5238435011690742, 'cv_num_folds': 3, 'final_maxDepth': 3, 'final_maxIter': 40, 'runtime_seconds': 210.6}
+real	3m31.447s
+user	0m6.036s
+sys	0m3.478s
+[predict] model=/workspace/model input=/workspace/data/holdout.parquet out=/workspace/predictions/holdout.parquet rows=20000
+[predict] model=/workspace/model input=/workspace/data/holdout_shifted.parquet out=/workspace/predictions/holdout_shifted.parquet rows=15000
+
+warmup (100000, 4959, 0, 0.26489)
+pair 1 first=separate separate=0.522536 merged=0.172759
+pair 2 first=merged separate=0.439276 merged=0.165973
+pair 3 first=separate separate=0.338003 merged=0.137253
+pair 4 first=merged separate=0.306507 merged=0.144493
+pair 5 first=separate separate=0.320414 merged=0.109808
+pair 6 first=merged separate=0.281614 merged=0.129217
+median separate=0.329208 merged=0.140873
+
+$ docker compose exec -T spark python -B - < docker/check_predictions.py
+Verified run_id: local-1798634575850
+holdout: OK, n=20000, positive=8323, p=[0.057333, 0.908428]
+holdout_shifted: OK, n=15000, positive=4674, p=[0.062430, 0.899281]
