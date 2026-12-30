@@ -43,11 +43,12 @@ docker compose exec -T spark bash < docker/template_cli.sh
 
 ## Дополнительные эксперименты
 
-[Сравнение моделей с утечками и без них](evidence/leakage.txt) использует только внутреннее разбиение train. Скрипт не сохраняет экспериментальные модели. Второй скрипт измеряет время агрегации в EDA.
+[Сравнение моделей с утечками и без них](evidence/leakage.txt) использует только внутреннее разбиение train. Скрипт не сохраняет экспериментальные модели. Второй скрипт измеряет время агрегации в EDA. Третий запускает обучение дважды и сравнивает метрики. Обе модели создаются во временных каталогах контейнера. [Журнал полных запусков](evidence/benchmark_train.txt) содержит время и результаты для каждой комбинации параметров.
 
 ```bash
 docker compose exec -T spark python -B - < evidence/leakage.py
 docker compose exec -T spark python -B - < evidence/benchmark_eda.py
+docker compose exec -T spark python -B - < evidence/benchmark_train.py
 ```
 
 ## Проверки и остановка

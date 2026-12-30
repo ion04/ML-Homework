@@ -1,0 +1,43 @@
+Spark 4.0.1, Python 3.11.18
+baseline: --master local[4] --driver-memory 4g --conf spark.sql.shuffle.partitions=8 --conf spark.ui.retainedStages=10000 --conf spark.ui.showConsoleProgress=false pyspark-shell
+[1/5] Загрузка и apply_fe http://7fd6efccc4aa:4041
+[2/5] EDA
+{'n_train': 100000, 'n_holdout': 20000, 'n_missing_total_charges': 4959, 'n_tenure_label_empty': 0, 'churn_rate': 0.2649, 'top_contract_category': 'Month-to-month', 'top_contract_share': 0.5516, 'leaky_columns_dropped': ['SupportInteractions', 'AvgMonthlyCharge']}
+[3/5] Подготовка фолдов
+[4/5] CrossValidator.fit
+[cv] fit_seconds=213.43
+[cv] {'maxDepth': 3, 'maxIter': 20} PR-AUC=0.52229921 std=0.00135814
+[cv] {'maxDepth': 3, 'maxIter': 40} PR-AUC=0.52384350 std=0.00136961
+[cv] {'maxDepth': 4, 'maxIter': 20} PR-AUC=0.52101494 std=0.00328072
+[cv] {'maxDepth': 4, 'maxIter': 40} PR-AUC=0.52192916 std=0.00274147
+[cv] {'maxDepth': 5, 'maxIter': 20} PR-AUC=0.52031259 std=0.00159009
+[cv] {'maxDepth': 5, 'maxIter': 40} PR-AUC=0.52002942 std=0.00125946
+[5/5] Оценка и сохранение метрик
+[eval] holdout: нет меток, метрики недоступны
+[eval] holdout_shifted: нет меток, метрики недоступны
+[run] local-1798635909321
+[ui] app=local-1798635909321 completed=4898 stage=7587 completionTime=2026-12-30T13:08:59.451GMT shuffleWriteBytes=0
+[train] {'n_partitions_used': 8, 'shuffle_write_bytes': 0, 'cv_pr_auc_mean': 0.5238435011690743, 'cv_num_folds': 3, 'final_maxDepth': 3, 'final_maxIter': 40, 'runtime_seconds': 247.6}
+baseline: wall_seconds=254.057
+optimized: --master local[4] --driver-memory 4g --conf spark.sql.shuffle.partitions=8 --conf spark.ui.retainedStages=10000 --conf spark.ui.showConsoleProgress=false pyspark-shell
+[1/5] Загрузка и apply_fe http://7fd6efccc4aa:4041
+[2/5] EDA
+{'n_train': 100000, 'n_holdout': 20000, 'n_missing_total_charges': 4959, 'n_tenure_label_empty': 0, 'churn_rate': 0.2649, 'top_contract_category': 'Month-to-month', 'top_contract_share': 0.5516, 'leaky_columns_dropped': ['SupportInteractions', 'AvgMonthlyCharge']}
+[3/5] Подготовка фолдов
+[4/5] CrossValidator.fit
+[cv] fit_seconds=171.87
+[cv] {'maxDepth': 3, 'maxIter': 20} PR-AUC=0.52229921 std=0.00135814
+[cv] {'maxDepth': 3, 'maxIter': 40} PR-AUC=0.52384350 std=0.00136961
+[cv] {'maxDepth': 4, 'maxIter': 20} PR-AUC=0.52101494 std=0.00328072
+[cv] {'maxDepth': 4, 'maxIter': 40} PR-AUC=0.52192916 std=0.00274147
+[cv] {'maxDepth': 5, 'maxIter': 20} PR-AUC=0.52031259 std=0.00159009
+[cv] {'maxDepth': 5, 'maxIter': 40} PR-AUC=0.52002942 std=0.00125946
+[5/5] Оценка и сохранение метрик
+[eval] holdout: нет меток, метрики недоступны
+[eval] holdout_shifted: нет меток, метрики недоступны
+[run] local-1798636146958
+[ui] app=local-1798636146958 completed=4875 stage=7565 completionTime=2026-12-30T13:12:12.864GMT shuffleWriteBytes=0
+[train] {'n_partitions_used': 8, 'shuffle_write_bytes': 0, 'cv_pr_auc_mean': 0.5238435011690742, 'cv_num_folds': 3, 'final_maxDepth': 3, 'final_maxIter': 40, 'runtime_seconds': 190.7}
+optimized: wall_seconds=191.542
+
+Exact float comparison failed after training. Rechecked the recorded results with abs_tol=1e-12, CV means 0.5238435011690743 and 0.5238435011690742. All six CV rows match to 8 decimals.
