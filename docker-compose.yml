@@ -1,0 +1,19 @@
+services:
+  spark:
+    build: ./docker
+    ports:
+      - "127.0.0.1:8888:8888"
+      - "127.0.0.1:4040:4040"
+      - "127.0.0.1:4041:4041"
+    volumes:
+      - ./data:/workspace/data:ro
+      - ./student_template:/workspace/student_template
+      - ./notebooks:/workspace/notebooks
+      - ./model:/workspace/model
+      - ./predictions:/workspace/predictions
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8888/api',timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
