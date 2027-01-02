@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
 """Прогноз оттока с сохранённой PipelineModel.
 
-python student_template/predict.py --model model/churn \
+python student_template/predict.py --model model/ \
     --input data/holdout.parquet --out predictions/holdout.parquet
 """
 import argparse
 from pathlib import Path
-from urllib.parse import urlsplit
-from urllib.request import url2pathname
 
 from pyspark.ml import PipelineModel
 from pyspark.ml.functions import vector_to_array
@@ -17,16 +15,8 @@ from fe import apply_fe
 
 
 def local_path(value: str) -> Path:
-    """Привести локальный путь или file URI к пути без ссылок и .."""
-    if not value.strip():
-        raise argparse.ArgumentTypeError("Пустой путь")
-    uri = urlsplit(value)
-    if uri.scheme == "file":
-        if uri.netloc not in ("", "localhost") or not uri.path:
-            raise argparse.ArgumentTypeError("Ожидается локальный file URI")
-        value = url2pathname(uri.path)
-    elif uri.scheme and not Path(value).drive:
-        raise argparse.ArgumentTypeError("Поддерживаются только локальные пути")
+    if not value.strip() or "://" in value:
+        raise argparse.ArgumentTypeError("Укажите локальный путь без URI")
     return Path(value).resolve()
 
 

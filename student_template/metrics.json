@@ -13,12 +13,12 @@
     ]
   },
   "holdout": {
-    "pr_auc": null,
-    "roc_auc": null
+    "pr_auc": 0.0,
+    "roc_auc": 0.0
   },
   "shifted": {
-    "pr_auc": null,
-    "roc_auc": null
+    "pr_auc": 0.0,
+    "roc_auc": 0.0
   },
   "pipeline": {
     "n_partitions_used": 8,

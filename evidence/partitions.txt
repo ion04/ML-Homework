@@ -1,0 +1,14 @@
+Spark 4.0.1, local[4], SQL shuffle=8, depth=3
+partitions=4 iterations=3 fit_seconds=6.589
+partitions=4 iterations=30 fit_seconds=11.363
+partitions=200 iterations=30 fit_seconds=78.216
+partitions=2 iterations=30 fit_seconds=7.638
+partitions=8 iterations=30 fit_seconds=8.808
+partitions=8 iterations=30 fit_seconds=13.279
+partitions=2 iterations=30 fit_seconds=7.215
+partitions=200 iterations=30 fit_seconds=68.094
+partitions=4 iterations=30 fit_seconds=6.010
+partitions=2 mean_seconds=7.427
+partitions=4 mean_seconds=8.686
+partitions=8 mean_seconds=11.043
+partitions=200 mean_seconds=73.155

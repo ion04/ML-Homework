@@ -6,8 +6,8 @@ import argparse
 import csv
 import json
 import os
-import shutil
 import time
+from contextlib import ExitStack
 from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -94,7 +94,7 @@ def eval_on(spark, model, data_dir: Path, name: str) -> dict:
     labels_path = data_dir / f"{name}_labels.parquet"
     if not labels_path.exists():
         print(f"[eval] {name}: нет меток, метрики недоступны", flush=True)
-        return {"pr_auc": None, "roc_auc": None}
+        return {"pr_auc": 0.0, "roc_auc": 0.0}
 
     from sklearn.metrics import average_precision_score, roc_auc_score
 
@@ -145,50 +145,37 @@ def last_shuffle_write(spark, stage_log=None):
     return last["shuffleWriteBytes"]
 
 
-MODEL_FILES = ("metadata", "stages", "_metrics.json", "_run_id")
+def save_model(model, out: Path):
+    # В Docker сам каталог model — точка монтирования. Соседние модели сохраняем.
+    out.mkdir(parents=True, exist_ok=True)
+    parts = ("metadata", "stages")
+    if any((out / name).is_symlink() for name in parts):
+        raise ValueError("Компоненты модели не должны быть ссылками")
+    if any((out / name).exists() for name in parts):
+        files = list((out / "metadata").glob("part-*"))
+        if (len(files) != 1 or not (out / "stages").is_dir()
+                or json.loads(files[0].read_text()).get("class") != "org.apache.spark.ml.PipelineModel"):
+            raise ValueError("В --out уже есть данные другой модели")
 
-
-def check_destination(destination: Path):
-    """Перезаписывать только файлы известной модели, сохраняя соседние каталоги."""
-    if (destination / ".previous").exists():
-        raise FileExistsError("Проверьте резервную копию в --out/.previous")
-    if any((destination / name).is_symlink() for name in MODEL_FILES):
-        raise ValueError("Компоненты модели не должны быть символическими ссылками")
-    if any((destination / name).exists() for name in MODEL_FILES):
-        parts = list((destination / "metadata").glob("part-*"))
-        if (len(parts) != 1 or not (destination / "stages").is_dir()
-                or json.loads(parts[0].read_text(encoding="utf-8")).get("class")
-                != "org.apache.spark.ml.PipelineModel"):
-            raise ValueError("В --out уже есть файлы, не принадлежащие PipelineModel")
-
-
-def publish(staged: Path, destination: Path, metrics_path: Path, metrics: dict):
-    """Не переименовываем сам --out, так как он может быть точкой монтирования."""
-    payload = json.dumps(metrics, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
-    (staged / "_metrics.json").write_text(payload, encoding="utf-8")
-    check_destination(destination)
-    backup = destination / ".previous"
-    with TemporaryDirectory(dir=metrics_path.parent) as tmp:
-        pending = Path(tmp) / "metrics.json"
-        pending.write_text(payload, encoding="utf-8")
-        backup.mkdir()
-        moved = []
-        try:
-            for name in MODEL_FILES:
-                target = destination / name
+    with TemporaryDirectory(dir=out) as tmp:
+        new = Path(tmp) / "model"
+        model.write().save(str(new))
+        # При ошибке переименования возвращаем уже перемещённые части.
+        with ExitStack() as undo:
+            for name in parts:
+                target = out / name
                 if target.exists():
-                    target.rename(backup / name)
-                (staged / name).rename(target)
-                moved.append(name)
-            pending.replace(metrics_path)
-        except BaseException:
-            for name in reversed(moved):
-                (destination / name).rename(staged / name)
-            for old in backup.iterdir():
-                old.rename(destination / old.name)
-            backup.rmdir()
-            raise
-        shutil.rmtree(backup)
+                    old = target.rename(Path(tmp) / name)
+                    undo.callback(old.rename, target)
+                (new / name).rename(target)
+                undo.callback(target.rename, new / name)
+            # Удаляем устаревшие копии метрик прежнего формата модели.
+            if (Path(tmp) / "metadata").exists():
+                for name in ("_metrics.json", "_run_id"):
+                    if (out / name).is_file():
+                        old = (out / name).rename(Path(tmp) / name)
+                        undo.callback(old.rename, out / name)
+            undo.pop_all()
 
 
 def main():
@@ -204,16 +191,13 @@ def main():
     metrics_path = Path(__file__).resolve().with_name("metrics.json")
     if train_path.is_relative_to(out_dir) or metrics_path.is_relative_to(out_dir):
         parser.error("--out не должен содержать train или metrics.json")
-    out_dir.mkdir(parents=True, exist_ok=True)
-    check_destination(out_dir)
-    with TemporaryDirectory(dir=out_dir) as tmp:
-        staged = Path(tmp) / "model"
-        metrics = train(train_path, staged, args.stage_log)
-        publish(staged, out_dir, metrics_path, metrics)
-        print("[train]", metrics["pipeline"], flush=True)
+    metrics = train(train_path, out_dir, args.stage_log)
+    payload = json.dumps(metrics, ensure_ascii=False, indent=2, allow_nan=False)
+    metrics_path.write_text(payload + "\n", encoding="utf-8")
+    print("[train]", metrics["pipeline"], flush=True)
 
 
-def train(train_path: Path, staged: Path, stage_log: Path | None):
+def train(train_path: Path, out_dir: Path, stage_log: Path | None):
     data_dir = train_path.parent
     start = time.perf_counter()
     spark = (SparkSession.builder.appName("churn-train")
@@ -246,10 +230,8 @@ def train(train_path: Path, staged: Path, stage_log: Path | None):
         print("[5/5] Оценка и сохранение метрик", flush=True)
         holdout = eval_on(spark, best, data_dir, "holdout")
         shifted = eval_on(spark, best, data_dir, "holdout_shifted")
-        best.write().save(str(staged))
-        run_id = spark.sparkContext.applicationId
-        (staged / "_run_id").write_text(run_id + "\n", encoding="utf-8")
-        print(f"[run] {run_id}", flush=True)
+        save_model(best, out_dir)
+        print(f"[run] {spark.sparkContext.applicationId}", flush=True)
         tree = best.stages[-1]
         pipeline = {
             "n_partitions_used": int(spark.conf.get("spark.sql.shuffle.partitions")),

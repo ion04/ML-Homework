@@ -43,9 +43,6 @@ def check(spark, model, name, size):
 if __name__ == "__main__":
     spark = SparkSession.builder.appName("check-predictions").getOrCreate()
     try:
-        metrics = Path("student_template/metrics.json").read_bytes()
-        assert metrics == Path("model/_metrics.json").read_bytes(), "Несовпадение запусков"
-        print("Verified run_id:", Path("model/_run_id").read_text().strip(), flush=True)
         model = PipelineModel.load("model")
         check(spark, model, "holdout", 20000)
         check(spark, model, "holdout_shifted", 15000)

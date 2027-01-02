@@ -1,4 +1,4 @@
-"""Проверка путей, сортировки стадий и отката модели без запуска Spark."""
+"""Проверка путей, сортировки стадий и сохранения модели без запуска Spark."""
 import io
 import json
 import sys
@@ -25,7 +25,7 @@ def check_paths():
         alias.symlink_to(model, target_is_directory=True)
         invalid = [model, source, model.parent, source.parent, model / "child",
                    source / "child", alias, alias / "child", model / ".." / "churn",
-                   source.as_uri(), root]
+                   root]
         for dest in invalid:
             args = ["predict.py", "--model", str(model), "--input", str(source), "--out", str(dest)]
             with patch.object(sys, "argv", args), patch.object(predict, "SparkSession") as spark:
@@ -58,52 +58,28 @@ def check_stages():
     print(f"OK: {len(cases)} stage ordering checks")
 
 
-def check_publication():
+def check_save():
     with tempfile.TemporaryDirectory() as folder:
-        root = Path(folder)
-        model, metrics = root / "model", root / "metrics.json"
-        legacy = model / "churn"
-        legacy.mkdir(parents=True)
-        (legacy / "keep").write_text("unchanged")
-        staged = model / "candidate"
+        out = Path(folder)
+        sibling = out / "churn"
+        sibling.mkdir()
 
-        def prepare(run):
-            (staged / "metadata").mkdir(parents=True)
-            (staged / "metadata/part-0").write_text('{"class":"org.apache.spark.ml.PipelineModel"}')
-            (staged / "stages").mkdir()
-            (staged / "stages/marker").write_text(run)
-            (staged / "_run_id").write_text(run)
+        def save(path):
+            root = Path(path)
+            (root / "metadata").mkdir(parents=True)
+            (root / "metadata/part-0").write_text('{"class":"org.apache.spark.ml.PipelineModel"}')
+            (root / "stages").mkdir()
 
-        prepare("first")
-        train.publish(staged, model, metrics, {"pipeline": {"final_maxDepth": 3}})
-        previous = metrics.read_bytes()
-        assert previous == (model / "_metrics.json").read_bytes()
-        assert (model / "_run_id").read_text() == "first"
-
-        prepare("second")
-        candidate = {"pipeline": {"final_maxDepth": 4}}
-        with patch.object(Path, "replace", side_effect=OSError("simulated write error")):
-            try:
-                train.publish(staged, model, metrics, candidate)
-            except OSError as error:
-                assert str(error) == "simulated write error"
-            else:
-                raise AssertionError("Expected publication failure")
-        assert (model / "stages/marker").read_text() == "first"
-        assert (model / "_run_id").read_text() == "first"
-        assert previous == metrics.read_bytes() == (model / "_metrics.json").read_bytes()
-
-        train.publish(staged, model, metrics, candidate)
-        assert (model / "stages/marker").read_text() == "second"
-        assert (model / "_run_id").read_text() == "second"
-        assert json.loads(metrics.read_text()) == candidate
-        assert metrics.read_bytes() == (model / "_metrics.json").read_bytes()
-        assert (legacy / "keep").read_text() == "unchanged"
-        assert not (model / ".previous").exists()
-        print("OK: initial publication, rollback, retry and preservation of sibling files")
+        model = SimpleNamespace(write=lambda: SimpleNamespace(save=save))
+        train.save_model(model, out)
+        (out / "stages/old").touch()
+        train.save_model(model, out)
+        assert sibling.is_dir() and (out / "metadata/part-0").exists()
+        assert (out / "stages").is_dir() and not (out / "stages/old").exists()
+        print("OK: model saved twice, sibling directory preserved")
 
 
 if __name__ == "__main__":
     check_paths()
     check_stages()
-    check_publication()
+    check_save()

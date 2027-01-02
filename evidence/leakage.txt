@@ -1,6 +1,24 @@
 train: n=79916, positives=21068, rate=0.263627
 validation: n=20084, positives=5421, rate=0.269916
+simulation seed=42 n=20084 empty=1016 long=4070 bare=1945 new_payments=6058
+weighted churn=0.241937
 clean: width=29, PR-AUC=0.53033123, ROC-AUC=0.76090590
+  simulated weight=None PR-AUC=0.52633259 ROC-AUC=0.75787370 gap_pr=0.00399864 gap_roc=0.00303220
+  simulated weight=mix PR-AUC=0.49755220 ROC-AUC=0.75748301 gap_pr=0.03277904 gap_roc=0.00342289
+  holdout n=20000 positive=0.417600 mean_p=0.451170 changed=0.000000 spearman=1.000000
+  holdout_shifted n=15000 positive=0.312867 mean_p=0.392811 changed=0.000000 spearman=1.000000
 support: width=30, PR-AUC=1.00000000, ROC-AUC=1.00000000
+  simulated weight=None PR-AUC=0.33393135 ROC-AUC=0.54990618 gap_pr=0.66606865 gap_roc=0.45009382
+  simulated weight=mix PR-AUC=0.30928041 ROC-AUC=0.55151565 gap_pr=0.69071959 gap_roc=0.44848435
+  holdout n=20000 positive=0.269050 mean_p=0.281022 changed=0.309750 spearman=0.320175
+  holdout_shifted n=15000 positive=0.596667 mean_p=0.591656 changed=0.536067 spearman=0.157008
 charge: width=30, PR-AUC=0.99686639, ROC-AUC=0.99876254
+  simulated weight=None PR-AUC=0.30154560 ROC-AUC=0.55113616 gap_pr=0.69532079 gap_roc=0.44762638
+  simulated weight=mix PR-AUC=0.27146600 ROC-AUC=0.55018413 gap_pr=0.72540038 gap_roc=0.44857841
+  holdout n=20000 positive=0.272550 mean_p=0.309535 changed=0.304550 spearman=0.429652
+  holdout_shifted n=15000 positive=0.038400 mean_p=0.096559 changed=0.323267 spearman=0.226447
 both: width=31, PR-AUC=1.00000000, ROC-AUC=1.00000000
+  simulated weight=None PR-AUC=0.32724915 ROC-AUC=0.54823538 gap_pr=0.67275085 gap_roc=0.45176462
+  simulated weight=mix PR-AUC=0.30353634 ROC-AUC=0.54936125 gap_pr=0.69646366 gap_roc=0.45063875
+  holdout n=20000 positive=0.269050 mean_p=0.281022 changed=0.309750 spearman=0.313051
+  holdout_shifted n=15000 positive=0.596667 mean_p=0.591656 changed=0.536067 spearman=0.149281

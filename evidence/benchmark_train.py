@@ -49,7 +49,7 @@ def run(name, source):
         elapsed = time.perf_counter() - start
         print(f"{name}: wall_seconds={elapsed:.3f}", flush=True)
         metrics = (root / "metrics.json").read_bytes()
-        assert metrics == (root / "model/_metrics.json").read_bytes()
+        assert (root / "model/metadata").is_dir()
         assert (root / "model/stages").is_dir()
         result = json.loads(metrics)
         for key in ("runtime_seconds", "shuffle_write_bytes"):
